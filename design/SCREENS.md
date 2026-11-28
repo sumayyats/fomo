@@ -32,22 +32,22 @@ Goes to: `OnboardStyle`, `NavB`
 ## Map and events
 
 ### Map (home) (`NavB`)
-Goes to: `Notifications`, `Chats`, `Finding`, `Calendar`, `Camera`, `Profile`, `NavBOpen`
+Goes to: `Search`, `Notifications`, `Chats`, `Finding`, `Calendar`, `Camera`, `Profile`, `NavBOpen`
 
 <img src="screens/light/NavB.png" width="240"> <img src="screens/dark/NavB.png" width="240">
 
 ### Photo card from a pin (`Preview`)
-Goes to: `Notifications`, `Chats`, `Finding`, `Calendar`, `NavB`, `Camera`, `Profile`, `NavBOpen`
+Goes to: `Search`, `Notifications`, `Chats`, `Finding`, `Calendar`, `NavB`, `Camera`, `Profile`, `NavBOpen`
 
 <img src="screens/light/Preview.png" width="240"> <img src="screens/dark/Preview.png" width="240">
 
 ### Event details (`Details`)
-Goes to: `Notifications`, `Chats`, `Finding`, `Calendar`, `NavB`, `Camera`, `Profile`, `NavBOpen`
+Goes to: `Search`, `Notifications`, `Chats`, `Finding`, `Calendar`, `NavB`, `Camera`, `Profile`, `NavBOpen`
 
 <img src="screens/light/Details.png" width="240"> <img src="screens/dark/Details.png" width="240">
 
 ### Plus menu (`NavBOpen`)
-Goes to: `NavB`, `Notifications`, `Chats`, `Badges`, `Community`, `AddEvent`, `Calendar`, `Camera`, `Profile`
+Goes to: `Search`, `NavB`, `Notifications`, `Chats`, `Badges`, `Community`, `AddEvent`, `Calendar`, `Camera`, `Profile`
 
 <img src="screens/light/NavBOpen.png" width="240"> <img src="screens/dark/NavBOpen.png" width="240">
 
@@ -67,7 +67,7 @@ Goes to: `NavB`, `EventAdded`
 <img src="screens/light/AddEvent.png" width="240"> <img src="screens/dark/AddEvent.png" width="240">
 
 ### Event added (`EventAdded`)
-Goes to: `Preview`, `Details`, `Share`, `Notifications`, `Chats`, `NavB`, `Calendar`, `Camera`, `Profile`, `NavBOpen`
+Goes to: `Search`, `Preview`, `Details`, `Share`, `Notifications`, `Chats`, `NavB`, `Calendar`, `Camera`, `Profile`, `NavBOpen`
 
 <img src="screens/light/EventAdded.png" width="240"> <img src="screens/dark/EventAdded.png" width="240">
 
@@ -174,7 +174,7 @@ Goes to: `Community`, `Following`, `ChatThread`, `Notifications`, `Chats`, `NavB
 ## Profile
 
 ### Profile (`Profile`)
-Goes to: `Settings`, `OnboardAbout`, `Share`, `Badges`, `Calendar`, `Notifications`, `Chats`, `NavB`, `Camera`, `NavBOpen`
+Goes to: `Settings`, `OnboardAbout`, `Share`, `Calendar`, `Notifications`, `Chats`, `NavB`, `Camera`, `NavBOpen`
 
 <img src="screens/light/Profile.png" width="240"> <img src="screens/dark/Profile.png" width="240">
 

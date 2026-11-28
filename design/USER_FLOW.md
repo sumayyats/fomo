@@ -22,7 +22,7 @@ This is the latest navigation. Use it even where older notes list a Trophies tab
 
 - **Bottom bar:** Map, Calendar, Camera, Profile in one frosted pill
 - **Round + button:** opens vertical tiles for Trophies (Badges and Cards), Community, Add event
-- **Top:** the fomo logo on the map screens, Welcome, Camera and New card; other screens show the page name (some, like Card saved, have neither). Notifications and chat sit on the right on the main tabs.
+- **Top:** the fomo logo on the map screens, Welcome, Camera and New card; other screens show the page name (some, like Card saved, have neither). Notifications and chat sit on the right on the main tabs; map screens also have a search button to the left of them (opens Search).
 
 ## Going solo rules
 - You are matched with 2 others (group of 3) by shared interests.
