@@ -30,6 +30,7 @@ git checkout origin/Design-Swift-UI -- design
 ## Notes
 - The designs use a 390 x 844 point canvas. Use safe areas and flexible layout, not fixed positions.
 - Demo images are in `design/images/` (event photos, faces, organiser logos, entrance, sample photo card). Add them to the Xcode asset catalog. Sara and Priya are initials on purpose. Any remaining dashed box is still a placeholder.
+- Sign in: use Apple's and Google's official button assets in the app (`images/apple.png` and `google.png` are mockup crops only). No Facebook. For the demo the buttons just continue, with no real authentication.
 - `design/sample-events.json` holds the invented demo events; its image names match `design/images/`.
 - `prototype/` holds the HTML source of the screens, for exact values only. It is not app code and does not run on its own.
 - All events, people and numbers in the designs are sample data.

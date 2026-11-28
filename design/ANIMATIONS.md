@@ -2,6 +2,19 @@
 
 Recordings come from the design prototype. The Swift files are a starting point that **has not been compiled yet**. Respect Reduce Motion.
 
+## Opening logo (plays once)
+<img src="animations/welcome-logo.gif" width="260">
+
+| Step | Motion | Timing |
+| --- | --- | --- |
+| Logo | pops in from scale 0.4 | 0 to 0.35s |
+| Clay ball | drops, m dips on the left, one bounce | lands 0.78s |
+| Olive ball | drops, m dips on the right, one bounce | lands 1.62s |
+| Balance | m wobbles -7, 4, -2, 0 degrees | until 2.6s |
+| Hand over | splash fades, form rises | 2.95 to 3.65s |
+
+Code: `swift/WelcomeAnimation.swift`
+
 ## Map pins, photo card, details
 <img src="animations/map-pins-card-details.gif" width="260">
 

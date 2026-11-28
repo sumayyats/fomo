@@ -29,7 +29,7 @@ The iPhone Simulator has no camera. Use `PhotosPicker` for the demo (drag a phot
 ## Real and staged
 | Real | Staged for the demo |
 | --- | --- |
-| Map, event cards and details | Login and LinkedIn |
+| Map, event cards and details | Sign up and log in (Apple, Google, email) |
 | Photo cards saved on the device | Matching and other attendees |
 | Albums | Group chat |
 | Event data, once ingested with Parallel | Meeting zone, locations, check-in, badge progress |

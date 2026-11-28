@@ -4,12 +4,19 @@ Images show each screen at rest. "Goes to" lists every screen it links to. Toggl
 
 ## Onboarding
 
-### Welcome (`Welcome`)
-Goes to: `OnboardAbout`
+### Create account (`Welcome`)
+First screen on opening: logo animation (`swift/WelcomeAnimation.swift`), then this form over a faint map.
+Goes to: `OnboardAbout`, `Login`
 
 <img src="screens/light/Welcome.png" width="240"> <img src="screens/dark/Welcome.png" width="240">
 
+### Log in (`Login`)
+Goes to: `NavB` (map), `Welcome` (sign up)
+
+<img src="screens/light/Login.png" width="240"> <img src="screens/dark/Login.png" width="240">
+
 ### About you (`OnboardAbout`)
+The user types their own name. No LinkedIn autofill.
 Goes to: `Welcome`, `OnboardInterests`
 
 <img src="screens/light/OnboardAbout.png" width="240"> <img src="screens/dark/OnboardAbout.png" width="240">
