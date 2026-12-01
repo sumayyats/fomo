@@ -50,7 +50,11 @@ struct ContentView: View {
     @State private var messages: [String] = []
     @State private var tab: Destination = .map
     @State private var overlay: HeaderOverlay?
-    @Namespace private var pinMotion
+    @State private var pinOrigin: CGPoint?
+    @State private var activePin: UUID?
+    @State private var pendingEvent: FomoEvent?
+    @State private var flipAngle = 0.0
+    @ScaledMetric(relativeTo: .body) private var tileWidth = 145.0
     @State private var eventDetails = false
     @State private var streetPosition: MapCameraPosition = .region(Self.londonRegion)
     @State private var visibleMapRect: MKMapRect?
@@ -123,7 +127,7 @@ struct ContentView: View {
         .transformEnvironment(\.dynamicTypeSize) { size in
             if textSize >= 1 { size = max(size, textSize >= 2 ? .xxxLarge : .xLarge) }
         }
-        .transaction { if reduceMotion { $0.animation = nil } }
+        .transaction { if reduceMotion && $0.animation != .easeOut(duration: 0.18) { $0.animation = nil } }
         .tint(.fomoAccent)
         .foregroundStyle(Color.fomoText)
         .preferredColorScheme(appearance == "System" ? nil : appearance == "Dark" ? .dark : .light)
@@ -157,7 +161,7 @@ struct ContentView: View {
             } else if tab == .map {
                 if searchOpen { SearchResults(events:visibleEvents,tags:$tags,open:{ event in showEvent(event); eventDetails = true },map:{ searchFocused = false; searchOpen = false }) } else { mapScreen }
             } else if tab == .calendar {
-                EventCalendar(events:calendarEntries + allEvents.filter { candidate in !calendarEntries.contains { $0.id == candidate.id || ($0.demoCover != nil && $0.title == candidate.title) } },focus:calendarFocus,open:showEvent,chat:{ event in
+                EventCalendar(events:calendarEntries + allEvents.filter { candidate in !calendarEntries.contains { $0.id == candidate.id || ($0.demoCover != nil && $0.title == candidate.title) } },focus:calendarFocus,open:{ showEvent($0) },chat:{ event in
                     if soloEvent?.id != event.id { messages = []; checkedIn = false }
                     soloEvent = event; soloStep = 2; overlay = .solo
                 },findGroup:{ event in
@@ -256,7 +260,7 @@ struct ContentView: View {
             .padding(.vertical, 6) }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if tab != .camera && overlay != .solo && overlay != .settings && overlay != .direct && !(tab == .trophies && justSaved) && !(tab == .map && selectedEvent != nil && eventDetails && overlay == nil) { VStack(spacing: 12) {
+            if tab != .camera && overlay != .solo && overlay != .settings && overlay != .direct && !(tab == .trophies && justSaved) { VStack(spacing: 12) {
 
                 if let event = addedEvent, tab == .map && !searchOpen && selectedEvent == nil {
                     VStack(alignment:.leading,spacing:8) {
@@ -423,9 +427,36 @@ struct ContentView: View {
         }
     }
 
-    private func showEvent(_ event:FomoEvent) {
-        animate { tab = .map; searchOpen = false; searchFocused = false; selectedEvent = event; addedEvent = nil; eventDetails = false }
+    private func showEvent(_ event: FomoEvent, from point: CGPoint? = nil, pin: UUID? = nil) {
+        pinOrigin = point
+        activePin = pin
+        flipAngle = 0
+        withAnimation(reduceMotion ? .easeOut(duration: 0.18) : .fomoGrow) { tab = .map; searchOpen = false; searchFocused = false; selectedEvent = event; addedEvent = nil; eventDetails = false }
     }
+    private func dismissCard() {
+        withAnimation(reduceMotion ? .easeOut(duration: 0.18) : .fomoGrow) { selectedEvent = nil }
+    }
+
+    private func flipCard(_ event: FomoEvent) {
+        guard flipAngle == 0 else { return }
+        if reduceMotion {
+            withAnimation(.easeOut(duration: 0.18)) { eventDetails = true }
+            return
+        }
+        withAnimation(.easeIn(duration: 0.20), completionCriteria: .logicallyComplete) {
+            flipAngle = 90
+        } completion: {
+            guard selectedEvent?.id == event.id else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                eventDetails = true
+                flipAngle = -90
+            }
+            withAnimation(.easeOut(duration: 0.25)) { flipAngle = 0 }
+        }
+    }
+
     private var visibleEvents:[FomoEvent] {
         return (ownedEvents + listings).filter { matchesEvent($0,tags:tags,query:query) }
     }
@@ -479,8 +510,13 @@ struct ContentView: View {
                     Annotation(group.event.title, coordinate: group.coordinate, anchor: .center) {
                         Button {
                             searchFocused = false
-                            if group.count > 1 { selectedPinGroup = group }
-                            else { showEvent(group.event) }
+                            let frame = geometry.frame(in: .global)
+                            let origin = CGPoint(x: frame.minX + group.point.x, y: frame.minY + group.point.y)
+                            if group.count > 1 {
+                                pinOrigin = origin
+                                activePin = group.id
+                                selectedPinGroup = group
+                            } else { showEvent(group.event, from: origin, pin: group.id) }
                         } label: {
                             Sticker(event: group.event)
                                 .overlay(alignment: .bottomLeading) {
@@ -495,6 +531,7 @@ struct ContentView: View {
                                 .modifier(PinPopAndBob(index: groups.firstIndex(where: { $0.id == group.id }) ?? 0))
                         }
                         .buttonStyle(.plain)
+                        .opacity(selectedEvent != nil && activePin == group.id ? 0 : 1)
                         .accessibilityLabel(group.count > 1 ? "\(group.count) nearby events" : group.event.title)
                     }
                     .annotationTitles(.hidden)
@@ -504,26 +541,33 @@ struct ContentView: View {
             .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
             .mapControls { MapCompass(); MapScaleView() }
         }
-        .sheet(item: $selectedPinGroup) { group in
-            VStack(alignment: .leading, spacing: 12) {
+        .sheet(item: $selectedPinGroup, onDismiss: {
+            if let event = pendingEvent {
+                pendingEvent = nil
+                showEvent(event, from: pinOrigin, pin: activePin)
+            }
+        }) { group in
+            VStack(alignment: .leading, spacing: 16) {
                 Text("\(group.count) nearby events").font(Brand.title(22))
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth), spacing: 12, alignment: .top)], spacing: 16) {
                         ForEach([group.event] + group.neighbours) { event in
                             Button {
+                                pendingEvent = event
                                 selectedPinGroup = nil
-                                showEvent(event)
                             } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(event.title).font(Brand.body(16).bold())
-                                    Text(event.timePlace).font(Brand.body(14)).foregroundStyle(.secondary)
-                                }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
+                                VStack(alignment: .leading, spacing: 7) {
+                                    EventCover(event: event).aspectRatio(1.45, contentMode: .fit)
+                                        .clipShape(.rect(cornerRadius: 14))
+                                    Text(event.title).font(Brand.body(15).bold()).lineLimit(3)
+                                    Text(event.timePlace).font(Brand.body(13))
+                                        .foregroundStyle(Color.fomoMuted).lineLimit(2)
+                                }.frame(maxWidth: .infinity, alignment: .leading)
                             }.buttonStyle(.plain)
-                            Divider()
                         }
                     }
                 }
-            }.padding(20).padding(.top, 10)
+            }.padding(18).padding(.top, 10)
             .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
         }
         .ignoresSafeArea(edges: .top)
@@ -553,11 +597,16 @@ struct ContentView: View {
                     Button("View calendar") { calendarFocus = event.date; confirmation = nil; tab = .calendar }.buttonStyle(FilledPill())
                     Button("Back to map") { confirmation = nil }
                 }.multilineTextAlignment(.center).padding(23).background(Brand.paper,in:.rect(cornerRadius:30)).padding(16)
-            } else if let event = selectedEvent {
-                Color.black.opacity(0.15).ignoresSafeArea().onTapGesture { animate { selectedEvent = nil } }
-                VStack(alignment:.leading,spacing:12) {
+            } else {
+                GeometryReader { geometry in
+                    if let event = selectedEvent {
+                    Color.black.opacity(0.15).ignoresSafeArea().onTapGesture { dismissCard() }
+                    let centre = geometry.frame(in: .global)
+                    let origin = pinOrigin ?? CGPoint(x: centre.midX, y: centre.midY)
+                    let travel = CGSize(width: origin.x - centre.midX, height: origin.y - centre.midY)
+                    VStack(alignment:.leading,spacing:12) {
                     if eventDetails {
-                        HStack { Spacer(); Button("Close") { animate { selectedEvent = nil } } }
+                        HStack { Spacer(); Button("Close") { dismissCard() } }
                         ScrollView {
                             VStack(alignment:.leading,spacing:14) {
                                 Text(event.title).font(Brand.title(26))
@@ -576,9 +625,9 @@ struct ContentView: View {
                         EventCover(event:event).aspectRatio(1.42,contentMode:.fit)
                             .overlay(alignment:.top) {
                                 HStack {
-                                    Text(event.category).font(Brand.body(13).weight(.semibold)).foregroundStyle(Brand.plum).padding(8).background(Color.fomoSage,in:.capsule)
+                                    EventPinLabel(event: event).frame(width: 94, height: 34).accessibilityHidden(true)
                                     Spacer()
-                                    Button { animate { selectedEvent = nil } } label: { Image(systemName:"xmark").padding(10).background(Brand.paper,in:.circle) }.accessibilityLabel("Close event")
+                                    Button { dismissCard() } label: { Image(systemName:"xmark").padding(10).background(Brand.paper,in:.circle) }.accessibilityLabel("Close event")
                                 }.padding(8)
                             }.overlay(alignment:.bottomLeading) {
                                 Text(event.title).font(Brand.title(21)).foregroundStyle(.white).padding(12).frame(maxWidth:.infinity,alignment:.leading).background(Brand.plum.opacity(0.9))
@@ -604,14 +653,17 @@ struct ContentView: View {
                             }
                         }.buttonStyle(.plain).font(Brand.body(16).weight(.semibold))
                     } else {
-                        Button("Let’s see") { withAnimation(reduceMotion ? nil : .fomoFlip) { eventDetails = true } }
+                        Button("Let’s see") { flipCard(event) }
                             .buttonStyle(FilledPill())
                     }
                 }.padding(16).background(Brand.paper,in:.rect(cornerRadius:26))
                     .shadow(color:.black.opacity(0.14),radius:12,y:6)
-                    .frame(maxWidth:480).padding(.horizontal,12).padding(.vertical,8)
-                    .frame(maxHeight:.infinity,alignment:.bottom)
-                    .transition(reduceMotion ? .opacity : .move(edge:.bottom))
+                    .frame(maxWidth: min(360, geometry.size.width - 32), maxHeight: eventDetails ? geometry.size.height * 0.89 : nil)
+                    .rotation3DEffect(.degrees(flipAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.65)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.22).combined(with: .offset(travel)).combined(with: .opacity))
+                    }
+                }.allowsHitTesting(selectedEvent != nil)
             }
         }
     }

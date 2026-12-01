@@ -90,6 +90,30 @@ struct DemoFaces: View {
 struct Sticker: View {
     let event: FomoEvent
     private var category: String { event.category }
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            EventCover(event: event).frame(width: 76,height: 65)
+                .clipShape(.rect(cornerRadius: 15))
+                .overlay { RoundedRectangle(cornerRadius: 15).stroke(.white,lineWidth: 4) }
+            HStack(spacing: -2) {
+                ForEach([Brand.clay, Brand.olive].indices,id: \.self) { i in
+                    Circle().fill(i == 0 ? Brand.clay : Brand.olive).frame(width: 12,height: 12)
+                        .overlay { Circle().stroke(.white,lineWidth: 2) }.offset(y:i == 0 ? 3 : -2)
+                }
+            }.offset(x:4)
+        }.overlay(alignment:.top) {
+            EventPinLabel(event: event)
+                .frame(width: 94, height: 35).offset(y: -19)
+                .accessibilityHidden(true)
+        }.rotationEffect(.degrees(["Design","Art","Music"].contains(category) ? -7 : 6))
+        .padding(.top,14).padding(.horizontal,7).padding(.bottom,6)
+        .shadow(color:.black.opacity(0.16),radius:5,y:5)
+    }
+}
+
+struct EventPinLabel: View {
+    let event: FomoEvent
+    private var category: String { event.category }
     private var pinLabel: String {
         let tag = event.tags.first ?? category
         guard event.source == "Parallel" else { return category }
@@ -104,25 +128,7 @@ struct Sticker: View {
         default: Brand.plum
         }
     }
-    var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            EventCover(event: event).frame(width: 76,height: 65)
-                .clipShape(.rect(cornerRadius: 15))
-                .overlay { RoundedRectangle(cornerRadius: 15).stroke(.white,lineWidth: 4) }
-            HStack(spacing: -2) {
-                ForEach([Brand.clay, Brand.olive].indices,id: \.self) { i in
-                    Circle().fill(i == 0 ? Brand.clay : Brand.olive).frame(width: 12,height: 12)
-                        .overlay { Circle().stroke(.white,lineWidth: 2) }.offset(y:i == 0 ? 3 : -2)
-                }
-            }.offset(x:4)
-        }.overlay(alignment:.top) {
-            CurvedPinLabel(text: pinLabel, colour: labelColor)
-                .frame(width: 94, height: 35).offset(y: -19)
-                .accessibilityHidden(true)
-        }.rotationEffect(.degrees(["Design","Art","Music"].contains(category) ? -7 : 6))
-        .padding(.top,14).padding(.horizontal,7).padding(.bottom,6)
-        .shadow(color:.black.opacity(0.16),radius:5,y:5)
-    }
+    var body: some View { CurvedPinLabel(text: pinLabel, colour: labelColor) }
 }
 
 private struct CurvedPinLabel: View {
