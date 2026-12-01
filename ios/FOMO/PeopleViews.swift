@@ -95,7 +95,7 @@ struct ProfileScreen:View {
                             decoration(.fomoClay,38,32,8).position(x:geo.size.width*0.70,y:36)
                         }.accessibilityHidden(true)
                         Button(action:settings) {
-                            Image(systemName:"sun.max").frame(width:44,height:44).background(Brand.paper.opacity(0.92),in:.circle)
+                            Image(systemName:"gearshape").frame(width:44,height:44).background(Brand.paper.opacity(0.92),in:.circle)
                         }.padding(10).accessibilityLabel("Settings")
                     }.frame(height:80)
                     VStack(spacing:6) {

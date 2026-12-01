@@ -53,6 +53,8 @@ struct ContentView: View {
     @Namespace private var pinMotion
     @State private var eventDetails = false
     @State private var streetPosition: MapCameraPosition = .region(Self.londonRegion)
+    @State private var visibleMapRect: MKMapRect?
+    @State private var selectedPinGroup: PinGroup?
     @State private var searchOpen = false
     @State private var captureCategory = "Design After Hours"
     @State private var justSaved = false
@@ -220,6 +222,14 @@ struct ContentView: View {
                     tool(.notifications, symbol: "bell")
                     tool(.chat, symbol: "bubble")
                 } }
+                if tab == .map && !searchOpen && selectedEvent == nil && overlay == nil {
+                    Text(publishedEvents.isEmpty ? "Sample events" : "\(publishedEvents.count) live events")
+                        .font(Brand.body(12).weight(.semibold))
+                        .foregroundStyle(Color(UIColor(hex: 0x1F1D36)))
+                        .padding(.horizontal, 12).padding(.vertical, 5)
+                        .background(Brand.sage, in: .capsule)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 if tab == .map && searchOpen {
                     HStack(spacing: 8) {
                         Button("Back",systemImage:"chevron.left") { searchOpen = false; searchFocused = false; query = "" }.labelStyle(.iconOnly)
@@ -420,29 +430,105 @@ struct ContentView: View {
         return (ownedEvents + listings).filter { matchesEvent($0,tags:tags,query:query) }
     }
 
-    private var streetScreen: some View {
-        Map(position: $streetPosition) {
-            ForEach(visibleEvents) { event in
-                if let lat = event.latitude, let lon = event.longitude { Annotation(event.title, coordinate: .init(latitude:lat,longitude:lon), anchor: event.category == "Tech" ? .bottomTrailing : event.category == "Design" ? .top : .center) {
-                    Button {
-                        searchFocused = false
-                        animate { eventDetails = false; selectedEvent = event }
-                    } label: {
-                        marker(event).modifier(PinPopAndBob(index:visibleEvents.firstIndex(where:{$0.id == event.id}) ?? 0))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(event.title)
-                }
-                .annotationTitles(.hidden) }
+    private struct PinGroup: Identifiable {
+        let event: FomoEvent
+        let point: CGPoint
+        let coordinate: CLLocationCoordinate2D
+        var neighbours: [FomoEvent] = []
+        var id: UUID { event.id }
+        var count: Int { neighbours.count + 1 }
+    }
+
+    private func pinGroups(in size: CGSize, rect: MKMapRect?) -> [PinGroup] {
+        guard let rect, rect.size.width > 0, rect.size.height > 0 else { return [] }
+        var groups: [PinGroup] = []
+        let bounds = CGRect(origin: .zero, size: size).insetBy(dx: -52, dy: -50)
+        for event in visibleEvents {
+            guard let lat = event.latitude, let lon = event.longitude else { continue }
+            let coordinate = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+            let location = MKMapPoint(coordinate)
+            let point = CGPoint(x: (location.x - rect.minX) * size.width / rect.size.width,
+                                y: (location.y - rect.minY) * size.height / rect.size.height)
+            guard bounds.contains(point) else { continue }
+            // Reserve space for the rotated sticker, curved lettering, count and bob animation.
+            let collision = groups.indices.filter {
+                abs(groups[$0].point.x - point.x) < 108 && abs(groups[$0].point.y - point.y) < 106
+            }.min {
+                hypot(groups[$0].point.x - point.x, groups[$0].point.y - point.y) <
+                    hypot(groups[$1].point.x - point.x, groups[$1].point.y - point.y)
             }
+            if let collision { groups[collision].neighbours.append(event) }
+            else { groups.append(PinGroup(event: event, point: point, coordinate: coordinate)) }
         }
-        .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
-        .mapControls { MapCompass(); MapScaleView() }
+        return groups
+    }
+
+    private var streetScreen: some View {
+        let world = MKMapRect.world
+        let wash = Color(UIColor(hex: colorScheme == .dark ? 0x17171A : 0xF6F6FA))
+        return GeometryReader { geometry in
+            let groups = pinGroups(in: geometry.size, rect: visibleMapRect)
+            Map(position: $streetPosition, interactionModes: [.pan, .zoom]) {
+                MapPolygon(points: [
+                    MKMapPoint(x: world.minX, y: world.minY), MKMapPoint(x: world.maxX, y: world.minY),
+                    MKMapPoint(x: world.maxX, y: world.maxY), MKMapPoint(x: world.minX, y: world.maxY)
+                ])
+                .foregroundStyle(wash.opacity(colorScheme == .dark ? 0.50 : 0.45))
+                .mapOverlayLevel(level: .aboveLabels)
+                ForEach(groups) { group in
+                    Annotation(group.event.title, coordinate: group.coordinate, anchor: .center) {
+                        Button {
+                            searchFocused = false
+                            if group.count > 1 { selectedPinGroup = group }
+                            else { showEvent(group.event) }
+                        } label: {
+                            Sticker(event: group.event)
+                                .overlay(alignment: .bottomLeading) {
+                                    if group.count > 1 {
+                                        Text("\(group.count)")
+                                            .font(Brand.body(12).bold()).foregroundStyle(.white)
+                                            .padding(.horizontal, 6).padding(.vertical, 2)
+                                            .background(Brand.plum, in: .capsule)
+                                            .overlay { Capsule().strokeBorder(.white, lineWidth: 1.5) }
+                                    }
+                                }
+                                .modifier(PinPopAndBob(index: groups.firstIndex(where: { $0.id == group.id }) ?? 0))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(group.count > 1 ? "\(group.count) nearby events" : group.event.title)
+                    }
+                    .annotationTitles(.hidden)
+                }
+            }
+            .onMapCameraChange(frequency: .continuous) { visibleMapRect = $0.rect }
+            .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
+            .mapControls { MapCompass(); MapScaleView() }
+        }
+        .sheet(item: $selectedPinGroup) { group in
+            VStack(alignment: .leading, spacing: 12) {
+                Text("\(group.count) nearby events").font(Brand.title(22))
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach([group.event] + group.neighbours) { event in
+                            Button {
+                                selectedPinGroup = nil
+                                showEvent(event)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(event.title).font(Brand.body(16).bold())
+                                    Text(event.timePlace).font(Brand.body(14)).foregroundStyle(.secondary)
+                                }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
+                            }.buttonStyle(.plain)
+                            Divider()
+                        }
+                    }
+                }
+            }.padding(20).padding(.top, 10)
+            .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        }
         .ignoresSafeArea(edges: .top)
         .overlay(alignment: .top) {
-            if !publishedEvents.isEmpty && !visibleEvents.isEmpty {
-                Text("\(visibleEvents.count) events on the map").font(Brand.body(12)).padding(7).background(.regularMaterial,in:.capsule).allowsHitTesting(false)
-            } else if visibleEvents.isEmpty {
+            if visibleEvents.isEmpty {
                 Text("No matching events")
                     .font(Brand.body(14).weight(.semibold))
                     .padding(12)
@@ -450,10 +536,6 @@ struct ContentView: View {
                     .padding(.top, 8)
             }
         }
-    }
-
-    private func marker(_ event: FomoEvent) -> some View {
-        Sticker(event:event)
     }
 
     private var mapScreen: some View {

@@ -90,6 +90,12 @@ struct DemoFaces: View {
 struct Sticker: View {
     let event: FomoEvent
     private var category: String { event.category }
+    private var pinLabel: String {
+        let tag = event.tags.first ?? category
+        guard event.source == "Parallel" else { return category }
+        return tag.count <= 9 ? tag : String((tag.split(separator: " ").first ?? "").prefix(9))
+    }
+
     private var labelColor: Color {
         switch category {
         case "Design", "Music": Color(UIColor(hex:0x56631A))
@@ -100,7 +106,7 @@ struct Sticker: View {
     }
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            EventCover(event:event).frame(width: 76,height: 65)
+            EventCover(event: event).frame(width: 76,height: 65)
                 .clipShape(.rect(cornerRadius: 15))
                 .overlay { RoundedRectangle(cornerRadius: 15).stroke(.white,lineWidth: 4) }
             HStack(spacing: -2) {
@@ -110,11 +116,57 @@ struct Sticker: View {
                 }
             }.offset(x:4)
         }.overlay(alignment:.top) {
-            Text(category).font(Brand.title(16)).tracking(1).fixedSize().foregroundStyle(labelColor)
-                .padding(.horizontal,4).background(.white,in:.capsule).offset(y:-11)
+            CurvedPinLabel(text: pinLabel, colour: labelColor)
+                .frame(width: 94, height: 35).offset(y: -19)
+                .accessibilityHidden(true)
         }.rotationEffect(.degrees(["Design","Art","Music"].contains(category) ? -7 : 6))
         .padding(.top,14).padding(.horizontal,7).padding(.bottom,6)
         .shadow(color:.black.opacity(0.16),radius:5,y:5)
+    }
+}
+
+private struct CurvedPinLabel: View {
+    let text: String
+    let colour: Color
+
+    var body: some View {
+        Canvas { canvas, size in
+            let base = UIFont(name: "Urbanist-Regular", size: 23) ?? UIFont.systemFont(ofSize: 23)
+            let font = UIFont(descriptor: base.fontDescriptor.withSymbolicTraits(.traitBold) ?? base.fontDescriptor, size: 23)
+            let letters = text.map { String($0) as NSString }
+            let widths = letters.map { $0.size(withAttributes: [.font: font]).width }
+            let tracking: CGFloat = 2
+            let length = widths.reduce(0, +) + tracking * CGFloat(max(letters.count - 1, 0))
+            let scale = min(88 / 130.0, (size.width - 8) / max(1, length))
+            canvas.withCGContext { context in
+                UIGraphicsPushContext(context)
+                defer { UIGraphicsPopContext() }
+                context.translateBy(x: size.width / 2, y: size.height * 0.57)
+                context.scaleBy(x: scale, y: scale)
+                // Centred form of the handoff's quadratic path M6 46 Q65 16 124 46.
+                let curvature: CGFloat = 15 / (59 * 59.0)
+                for outline in [true, false] {
+                    var cursor = -length / 2
+                    for (letter, width) in zip(letters, widths) {
+                        let x = cursor + width / 2
+                        context.saveGState()
+                        context.translateBy(x: x, y: curvature * x * x)
+                        context.rotate(by: atan(2 * curvature * x))
+                        var attributes: [NSAttributedString.Key: Any] = [
+                            .font: font, .foregroundColor: outline ? UIColor.white : UIColor(colour)
+                        ]
+                        if outline {
+                            attributes[.strokeColor] = UIColor.white
+                            attributes[.strokeWidth] = -39
+                            context.setLineJoin(.round)
+                        }
+                        letter.draw(at: CGPoint(x: -width / 2, y: -font.ascender), withAttributes: attributes)
+                        context.restoreGState()
+                        cursor += width + tracking
+                    }
+                }
+            }
+        }
     }
 }
 

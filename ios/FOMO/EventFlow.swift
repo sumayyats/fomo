@@ -156,20 +156,82 @@ struct EventListCard: View {
     }
 }
 
-struct EventCover: View {
-    let event:FomoEvent
-    var body:some View {
-        if let cover = event.cover, let image = UIImage(contentsOfFile:URL.documentsDirectory.appending(path:cover).path) {
-            GeometryReader { geo in Image(uiImage:image).resizable().scaledToFill().frame(width:geo.size.width,height:geo.size.height).clipped() }
-        } else if let url = event.imageURL {
-            GeometryReader { bounds in
-                AsyncImage(url:url) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() }
-                    else { DemoPicture(name:"crowd-hall") }
-                }.frame(width:bounds.size.width,height:bounds.size.height).clipped()
+private actor ListingCoverStore {
+    static let shared = ListingCoverStore()
+    private let images = NSCache<NSURL, UIImage>()
+    private var pending: [URL: Task<UIImage?, Never>] = [:]
+
+    init() { images.totalCostLimit = 40 * 1024 * 1024 }
+
+    func image(direct: URL?, listing: URL?) async -> UIImage? {
+        guard let key = direct ?? listing else { return nil }
+        if let image = images.object(forKey: key as NSURL) { return image }
+        if let task = pending[key] { return await task.value }
+        let task = Task<UIImage?, Never> {
+            if let direct, let photo = await Self.download(direct) { return photo }
+            guard let listing, let cover = await Self.socialImage(listing), cover != direct else { return nil as UIImage? }
+            return await Self.download(cover)
+        }
+        pending[key] = task
+        let photo = await task.value
+        pending[key] = nil
+        if let photo { images.setObject(photo, forKey: key as NSURL, cost: Int(photo.size.width * photo.size.height * 4)) }
+        return photo
+    }
+
+    private static func download(_ url: URL) async -> UIImage? {
+        guard url.scheme == "https",
+              let (data, response) = try? await URLSession.shared.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let image = UIImage(data: data) else { return nil }
+        return await image.byPreparingThumbnail(ofSize: CGSize(width: 960, height: 960)) ?? image
+    }
+
+    private static func socialImage(_ listing: URL) async -> URL? {
+        // Listings from Parallel sometimes publish the cover only in their social preview.
+        let publishers = ["meetup.com", "eventbrite.com", "eventbrite.co.uk", "lu.ma", "luma.com"]
+        guard listing.scheme == "https", let host = listing.host?.lowercased(),
+              publishers.contains(where: { host == $0 || host.hasSuffix("." + $0) }),
+              let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: listing, timeoutInterval: 8)),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let html = String(data: data, encoding: .utf8) else { return nil }
+        for tag in html.matches(of: /(?i)<meta\s+[^>]*>/) {
+            let attributes = tag.output.matches(of: /(?i)([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/)
+            var fields: [String: String] = [:]
+            for attribute in attributes {
+                fields[attribute.1.lowercased()] = String(attribute.2 ?? attribute.3 ?? "")
             }
-        } else if let cover = event.demoCover { DemoPicture(name:cover) }
-        else { EventArtwork(category:event.category) }
+            guard ["og:image", "twitter:image"].contains(fields["property"] ?? fields["name"] ?? ""),
+                  let value = fields["content"]?.replacingOccurrences(of: "&amp;", with: "&"),
+                  let url = URL(string: value, relativeTo: listing)?.absoluteURL, url.scheme == "https" else { continue }
+            return url
+        }
+        return nil
+    }
+}
+
+struct EventCover: View {
+    let event: FomoEvent
+    @State private var loaded: (id: UUID, photo: UIImage)?
+
+    var body: some View {
+        GeometryReader { geo in
+            Group {
+                if let cover = event.cover, let image = UIImage(contentsOfFile: URL.documentsDirectory.appending(path: cover).path) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else if let loaded, loaded.id == event.id {
+                    Image(uiImage: loaded.photo).resizable().scaledToFill()
+                } else if let cover = event.demoCover {
+                    DemoPicture(name: cover)
+                } else {
+                    EventArtwork(category: event.tags.first ?? event.category)
+                }
+            }.frame(width: geo.size.width, height: geo.size.height).clipped()
+        }
+        .task(id: event.id) {
+            if let image = await ListingCoverStore.shared.image(direct: event.imageURL, listing: event.source == "Parallel" ? event.link : nil),
+               !Task.isCancelled { loaded = (event.id, image) }
+        }
     }
 }
 
